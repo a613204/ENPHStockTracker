@@ -13,8 +13,8 @@
       --border: #2a2d3e;
       --text: #e1e4eb;
       --muted: #8b8fa3;
-      --green: #22c55e;
-      --red: #ef4444;
+      --up-color: #ef4444;
+      --down-color: #22c55e;
       --accent: #6366f1;
     }
 
@@ -85,8 +85,8 @@
 
     .change .arrow { font-size: 14px; }
 
-    .up { color: var(--green); }
-    .down { color: var(--red); }
+    .up { color: var(--up-color); }
+    .down { color: var(--down-color); }
 
     .card {
       background: var(--card);
@@ -166,8 +166,26 @@
       border: 1px solid rgba(239, 68, 68, 0.3);
       border-radius: 8px;
       padding: 16px;
-      color: var(--red);
+      color: var(--down-color);
       text-align: center;
+    }
+
+    .color-toggle {
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .color-toggle:hover {
+      color: var(--text);
+      border-color: var(--muted);
     }
 
     .period-tabs {
@@ -208,7 +226,12 @@
 
     <template v-else-if="stock">
       <div class="header">
-        <h1>即時股價</h1>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <h1 style="margin-bottom:0;">即時股價</h1>
+          <button class="color-toggle" @click="toggleColorMode">
+            {{ colorMode === 'asia' ? '紅漲綠跌' : '紅跌綠漲' }}
+          </button>
+        </div>
         <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
           <span class="company-name">{{ stock.name }}</span>
           <span class="ticker">{{ stock.symbol }}</span>
@@ -282,7 +305,7 @@
   <script>
     const API = 'http://127.0.0.1:5001';
 
-    const { createApp, ref, computed, onMounted, onUnmounted, nextTick } = Vue;
+    const { createApp, ref, computed, onMounted, onUnmounted, nextTick, watchEffect } = Vue;
 
     createApp({
       setup() {
@@ -293,8 +316,32 @@
         const lastUpdate = ref('');
         const chartCanvas = ref(null);
         const period = ref('1mo');
+        const colorMode = ref(localStorage.getItem('colorMode') || 'asia');
         let chart = null;
         let timer = null;
+
+        function applyColorMode(mode) {
+          const root = document.documentElement.style;
+          if (mode === 'asia') {
+            root.setProperty('--up-color', '#ef4444');
+            root.setProperty('--down-color', '#22c55e');
+          } else {
+            root.setProperty('--up-color', '#22c55e');
+            root.setProperty('--down-color', '#ef4444');
+          }
+        }
+
+        watchEffect(() => {
+          applyColorMode(colorMode.value);
+          if (history.value.length) {
+            nextTick(() => renderChart());
+          }
+        });
+
+        function toggleColorMode() {
+          colorMode.value = colorMode.value === 'asia' ? 'west' : 'asia';
+          localStorage.setItem('colorMode', colorMode.value);
+        }
 
         const periods = [
           { label: '1 週', value: '5d' },
@@ -355,7 +402,10 @@
           const labels = history.value.map(d => d.date);
           const prices = history.value.map(d => d.close);
           const isUp = prices[prices.length - 1] >= prices[0];
-          const color = isUp ? '#22c55e' : '#ef4444';
+          const styles = getComputedStyle(document.documentElement);
+          const color = isUp
+            ? styles.getPropertyValue('--up-color').trim()
+            : styles.getPropertyValue('--down-color').trim();
 
           if (chart) chart.destroy();
 
@@ -368,7 +418,7 @@
                 borderColor: color,
                 backgroundColor: (ctx) => {
                   const gradient = ctx.chart.ctx.createLinearGradient(0, 0, 0, 240);
-                  gradient.addColorStop(0, isUp ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)');
+                  gradient.addColorStop(0, color.includes('22c55e') ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)');
                   gradient.addColorStop(1, 'rgba(0,0,0,0)');
                   return gradient;
                 },
@@ -436,8 +486,8 @@
 
         return {
           stock, loading, error, lastUpdate, chartCanvas,
-          period, periods, changeClass,
-          formatNum, formatVolume, changePeriod,
+          period, periods, changeClass, colorMode,
+          formatNum, formatVolume, changePeriod, toggleColorMode,
         };
       },
     }).mount('#app');
